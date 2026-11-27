@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { Download, Upload, HardDriveDownload } from 'lucide-react';
 import {
   DocumentModel,
   DocumentType,
@@ -19,7 +20,12 @@ import {
   initialProductCatalog,
   createSampleDocuments,
 } from './utils/sampleData';
-import { safeGetLocal, getStoredItem, setStoredItem } from './utils/storage';
+import {
+  safeGetLocal,
+  getStoredItem,
+  setStoredItem,
+  requestPersistentStorage,
+} from './utils/storage';
 import { Navbar } from './components/Navbar';
 import { DashboardStats } from './components/DashboardStats';
 import { DocumentList } from './components/DocumentList';
@@ -30,6 +36,20 @@ import { CustomerModal } from './components/CustomerModal';
 import { ProductCatalogModal } from './components/ProductCatalogModal';
 import { ConvertDocumentModal } from './components/ConvertDocumentModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import { BackupImportModal, ParsedBackupPayload } from './components/BackupImportModal';
+
+function mergeById<T extends { id?: string }>(existing: T[], incoming: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const item of existing) {
+    const key = item.id || JSON.stringify(item);
+    map.set(key, item);
+  }
+  for (const item of incoming) {
+    const key = item.id || JSON.stringify(item);
+    map.set(key, item);
+  }
+  return Array.from(map.values());
+}
 
 export default function App() {
   // Persistence with Safe IndexedDB + LocalStorage
@@ -53,6 +73,8 @@ export default function App() {
   });
 
   const [activeCompanyId, setActiveCompanyId] = useState<string>(() => {
+    const savedActive = safeGetLocal<string | null>('thai_docflow_active_company', null);
+    if (savedActive) return savedActive;
     const defaultComp = companies.find((c) => c.isDefault) || companies[0];
     return defaultComp?.id || 'company-hq';
   });
@@ -69,6 +91,12 @@ export default function App() {
     safeGetLocal('thai_docflow_documents', createSampleDocuments())
   );
 
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(() =>
+    safeGetLocal<string | null>('thai_docflow_last_backup', null)
+  );
+
+  const [isLocalHydrated, setIsLocalHydrated] = useState(false);
+
   // Active Company / Branch reference
   const activeCompany =
     companies.find((c) => c.id === activeCompanyId) ||
@@ -76,27 +104,46 @@ export default function App() {
     companies[0] ||
     initialCompanyInfo;
 
-  // Load from IndexedDB on startup (supports large storage for logos & signatures)
+  // Request browser Persistent Storage & hydrate from IndexedDB BEFORE enabling local writes
   useEffect(() => {
     let isMounted = true;
+    requestPersistentStorage().catch(() => {});
+
     (async () => {
       try {
-        const [savedCompanies, savedCustomers, savedProducts, savedDocs] = await Promise.all([
+        const [
+          savedCompanies,
+          savedActiveId,
+          savedCustomers,
+          savedProducts,
+          savedDocs,
+          savedLastBackup,
+        ] = await Promise.all([
           getStoredItem('thai_docflow_companies', companies),
+          getStoredItem<string | null>('thai_docflow_active_company', activeCompanyId),
           getStoredItem('thai_docflow_customers', customers),
           getStoredItem('thai_docflow_products', products),
           getStoredItem('thai_docflow_documents', documents),
+          getStoredItem<string | null>('thai_docflow_last_backup', lastBackupAt),
         ]);
         if (isMounted) {
           if (savedCompanies && Array.isArray(savedCompanies) && savedCompanies.length > 0) {
             setCompanies(savedCompanies);
           }
-          if (savedCustomers) setCustomers(savedCustomers);
-          if (savedProducts) setProducts(savedProducts);
+          if (savedActiveId) {
+            setActiveCompanyId(savedActiveId);
+          }
+          if (savedCustomers && Array.isArray(savedCustomers)) setCustomers(savedCustomers);
+          if (savedProducts && Array.isArray(savedProducts)) setProducts(savedProducts);
           if (savedDocs && Array.isArray(savedDocs)) setDocuments(savedDocs);
+          if (savedLastBackup) setLastBackupAt(savedLastBackup);
         }
       } catch (err) {
         console.warn('Error hydrating from persistent storage:', err);
+      } finally {
+        if (isMounted) {
+          setIsLocalHydrated(true);
+        }
       }
     })();
     return () => {
@@ -104,22 +151,36 @@ export default function App() {
     };
   }, []);
 
-  // Save to Safe Storage on changes without throwing QuotaExceededError
+  // Save to Safe Storage ONLY AFTER initial local hydration finishes (prevents overwriting IndexedDB)
   useEffect(() => {
+    if (!isLocalHydrated) return;
     setStoredItem('thai_docflow_companies', companies).catch(console.error);
-  }, [companies]);
+  }, [companies, isLocalHydrated]);
 
   useEffect(() => {
+    if (!isLocalHydrated) return;
+    setStoredItem('thai_docflow_active_company', activeCompanyId).catch(console.error);
+  }, [activeCompanyId, isLocalHydrated]);
+
+  useEffect(() => {
+    if (!isLocalHydrated) return;
     setStoredItem('thai_docflow_customers', customers).catch(console.error);
-  }, [customers]);
+  }, [customers, isLocalHydrated]);
 
   useEffect(() => {
+    if (!isLocalHydrated) return;
     setStoredItem('thai_docflow_products', products).catch(console.error);
-  }, [products]);
+  }, [products, isLocalHydrated]);
 
   useEffect(() => {
+    if (!isLocalHydrated) return;
     setStoredItem('thai_docflow_documents', documents).catch(console.error);
-  }, [documents]);
+  }, [documents, isLocalHydrated]);
+
+  useEffect(() => {
+    if (!isLocalHydrated) return;
+    setStoredItem('thai_docflow_last_backup', lastBackupAt).catch(console.error);
+  }, [lastBackupAt, isLocalHydrated]);
 
   // Views & Active State
   const [viewMode, setViewMode] = useState<'list' | 'editor' | 'preview'>('list');
@@ -133,6 +194,7 @@ export default function App() {
   const [showProductModal, setShowProductModal] = useState(false);
   const [convertDoc, setConvertDoc] = useState<DocumentModel | null>(null);
   const [deleteTargetDoc, setDeleteTargetDoc] = useState<DocumentModel | null>(null);
+  const [pendingImport, setPendingImport] = useState<ParsedBackupPayload | null>(null);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Auto hide toast after 3.5s
@@ -345,56 +407,150 @@ export default function App() {
 
   // Export / Backup
   const handleExportData = () => {
+    const now = new Date();
+    const exportedAt = now.toISOString();
+    const dateStamp = exportedAt.split('T')[0];
+    const timeStamp = `${String(now.getHours()).padStart(2, '0')}${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+
     const data = {
+      version: 2,
       companies,
       activeCompanyId,
       companyInfo: activeCompany,
       customers,
       products,
       documents,
-      exportedAt: new Date().toISOString(),
+      exportedAt,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `thai-documents-backup-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `thai-documents-backup-${dateStamp}-${timeStamp}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setToastMessage({ text: 'ส่งออกไฟล์สำรองข้อมูล JSON สำเร็จ', type: 'success' });
+    setLastBackupAt(exportedAt);
+    setToastMessage({
+      text: `ดาวน์โหลดไฟล์สำรองข้อมูล (${documents.length} เอกสาร) เรียบร้อยแล้ว`,
+      type: 'success',
+    });
   };
 
   const handleImportData = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        try {
-          const parsed = JSON.parse(event.target?.result as string);
-          if (parsed.companies && Array.isArray(parsed.companies)) {
-            setCompanies(parsed.companies);
-            if (parsed.activeCompanyId) setActiveCompanyId(parsed.activeCompanyId);
-          } else if (parsed.companyInfo) {
-            setCompanies([
-              {
-                ...parsed.companyInfo,
-                id: parsed.companyInfo.id || 'company-hq',
-                profileName: parsed.companyInfo.profileName || 'สำนักงานใหญ่',
-                isDefault: true,
-              },
-            ]);
-          }
-          if (parsed.customers) setCustomers(parsed.customers);
-          if (parsed.products) setProducts(parsed.products);
-          if (parsed.documents) setDocuments(parsed.documents);
-          setToastMessage({ text: 'นำเข้าข้อมูลทั้งหมดสำเร็จเรียบร้อยแล้ว!', type: 'success' });
-        } catch (err) {
-          setToastMessage({ text: 'ไฟล์ข้อมูลไม่ถูกต้อง กรุณาเลือกไฟล์ JSON ที่สำรองไว้', type: 'error' });
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const parsed = JSON.parse(event.target?.result as string);
+
+        let parsedCompanies: CompanyInfo[] = [];
+        if (parsed.companies && Array.isArray(parsed.companies)) {
+          parsedCompanies = parsed.companies;
+        } else if (parsed.companyInfo && parsed.companyInfo.name) {
+          parsedCompanies = [
+            {
+              ...parsed.companyInfo,
+              id: parsed.companyInfo.id || 'company-hq',
+              profileName: parsed.companyInfo.profileName || 'สำนักงานใหญ่',
+              isDefault: true,
+            },
+          ];
         }
-      };
-      reader.readAsText(file);
-    }
+
+        const parsedCustomers: CustomerInfo[] = Array.isArray(parsed.customers)
+          ? parsed.customers
+          : [];
+        const parsedProducts: ProductCatalogItem[] = Array.isArray(parsed.products)
+          ? parsed.products
+          : [];
+        const parsedDocuments: DocumentModel[] = Array.isArray(parsed.documents)
+          ? parsed.documents
+          : [];
+
+        if (
+          parsedCompanies.length === 0 &&
+          parsedCustomers.length === 0 &&
+          parsedProducts.length === 0 &&
+          parsedDocuments.length === 0
+        ) {
+          setToastMessage({
+            text: 'ไม่พบข้อมูลที่ใช้งานได้ในไฟล์นี้ กรุณาตรวจสอบไฟล์สำรองอีกครั้ง',
+            type: 'error',
+          });
+          return;
+        }
+
+        setPendingImport({
+          fileName: file.name,
+          exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : undefined,
+          companies: parsedCompanies,
+          activeCompanyId:
+            typeof parsed.activeCompanyId === 'string' ? parsed.activeCompanyId : undefined,
+          customers: parsedCustomers,
+          products: parsedProducts,
+          documents: parsedDocuments,
+        });
+      } catch {
+        setToastMessage({
+          text: 'ไฟล์ข้อมูลไม่ถูกต้อง กรุณาเลือกไฟล์ .json ที่สำรองไว้จากระบบ',
+          type: 'error',
+        });
+      }
+    };
+    reader.readAsText(file);
   };
+
+  const handleConfirmImportMerge = () => {
+    if (!pendingImport) return;
+    if (pendingImport.companies.length > 0) {
+      setCompanies((prev) => mergeById(prev, pendingImport.companies));
+    }
+    if (pendingImport.customers.length > 0) {
+      setCustomers((prev) => mergeById(prev, pendingImport.customers));
+    }
+    if (pendingImport.products.length > 0) {
+      setProducts((prev) => mergeById(prev, pendingImport.products));
+    }
+    if (pendingImport.documents.length > 0) {
+      setDocuments((prev) => mergeById(prev, pendingImport.documents));
+    }
+    setPendingImport(null);
+    setToastMessage({
+      text: `นำเข้าและรวมข้อมูล (${pendingImport.documents.length} เอกสาร) เรียบร้อยแล้ว!`,
+      type: 'success',
+    });
+  };
+
+  const handleConfirmImportReplace = () => {
+    if (!pendingImport) return;
+    if (pendingImport.companies.length > 0) {
+      setCompanies(pendingImport.companies);
+      const nextActive =
+        pendingImport.activeCompanyId ||
+        pendingImport.companies.find((c) => c.isDefault)?.id ||
+        pendingImport.companies[0]?.id;
+      if (nextActive) setActiveCompanyId(nextActive);
+    }
+    setCustomers(pendingImport.customers);
+    setProducts(pendingImport.products);
+    setDocuments(pendingImport.documents);
+    setPendingImport(null);
+    setToastMessage({
+      text: `กู้คืนข้อมูลทั้งหมดจากไฟล์สำรอง (${pendingImport.documents.length} เอกสาร) สำเร็จ!`,
+      type: 'success',
+    });
+  };
+
+  const formattedLastBackup = lastBackupAt
+    ? new Date(lastBackupAt).toLocaleString('th-TH', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })
+    : null;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 font-['Prompt',sans-serif] flex flex-col">
@@ -431,8 +587,8 @@ export default function App() {
           />
         )}
 
-        {viewMode === 'preview' && (
-          activeDocument ? (
+        {viewMode === 'preview' &&
+          (activeDocument ? (
             <DocumentPreview
               document={activeDocument}
               onBack={() => setViewMode('list')}
@@ -453,16 +609,65 @@ export default function App() {
                 กลับสู่หน้ารายการเอกสาร
               </button>
             </div>
-          )
-        )}
+          ))}
 
         {viewMode === 'list' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+            {/* Local Backup & Restore Bar */}
+            <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+                  <HardDriveDownload className="w-5 h-5" />
+                </div>
+                <div className="text-xs leading-relaxed">
+                  <div className="font-bold text-slate-900">
+                    สำรองและกู้คืนข้อมูลลงเครื่อง (.json)
+                  </div>
+                  <div className="text-slate-500">
+                    ข้อมูลปัจจุบัน: เอกสาร {documents.length} ฉบับ • ลูกค้า {customers.length} ราย • สินค้า {products.length} รายการ • สาขา {companies.length} แห่ง
+                    {formattedLastBackup ? (
+                      <span className="text-emerald-700 font-medium">
+                        {' '}
+                        • สำรองล่าสุด: {formattedLastBackup}
+                      </span>
+                    ) : (
+                      <span className="text-amber-700 font-medium">
+                        {' '}
+                        • แนะนำให้ดาวน์โหลดไฟล์สำรองเก็บไว้เป็นระยะ
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleExportData}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>ดาวน์โหลดไฟล์สำรอง (.json)</span>
+                </button>
+
+                <label className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>นำเข้าไฟล์สำรอง (.json)</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={(e) => {
+                      handleImportData(e);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
+
             {/* Dashboard Overview Cards */}
-            <DashboardStats
-              documents={documents}
-              onCreateNew={handleStartCreateNew}
-            />
+            <DashboardStats documents={documents} onCreateNew={handleStartCreateNew} />
 
             {/* Document Manager & Filterable Table */}
             <DocumentList
@@ -519,6 +724,15 @@ export default function App() {
           }}
         />
       )}
+
+      {/* Backup Import Preview Modal */}
+      <BackupImportModal
+        isOpen={Boolean(pendingImport)}
+        payload={pendingImport}
+        onConfirmMerge={handleConfirmImportMerge}
+        onConfirmReplace={handleConfirmImportReplace}
+        onCancel={() => setPendingImport(null)}
+      />
 
       {/* Delete Document Confirmation Modal */}
       <ConfirmModal

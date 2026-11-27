@@ -210,19 +210,30 @@ export const DocumentList: React.FC<DocumentListProps> = ({
 
             {/* Export / Backup options */}
             <button
+              type="button"
               onClick={onExportData}
-              title="สำรองข้อมูลเป็นไฟล์ JSON"
-              className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+              title="ดาวน์โหลดไฟล์สำรองข้อมูล (.json)"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-indigo-700 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl font-semibold transition-colors cursor-pointer"
             >
-              <Download className="w-4 h-4" />
+              <Download className="w-3.5 h-3.5" />
+              <span>สำรองไฟล์</span>
             </button>
 
             <label
-              title="นำเข้าไฟล์ข้อมูลสำรอง JSON"
-              className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+              title="นำเข้าไฟล์สำรองข้อมูล (.json)"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl font-semibold transition-colors cursor-pointer"
             >
-              <Upload className="w-4 h-4" />
-              <input type="file" accept=".json" onChange={onImportData} className="hidden" />
+              <Upload className="w-3.5 h-3.5" />
+              <span>นำเข้าไฟล์</span>
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => {
+                  onImportData(e);
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
             </label>
           </div>
         </div>

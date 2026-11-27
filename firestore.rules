@@ -1,0 +1,383 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Helpers
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isValidOptNum(data, key) {
+      return !(key in data) || data[key] is number;
+    }
+
+    // =========================================================================
+    // Validation Blueprints
+    // =========================================================================
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'activeCompanyId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'activeCompanyId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.activeCompanyId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompanyProfile(data, companyId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'taxId', 'branchType', 'branchNo',
+          'address', 'phone', 'email', 'signatureName', 'signaturePosition',
+          'bankAccounts', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'profileName', 'isDefault', 'name', 'nameEn',
+          'headerNameLine1', 'headerNameLine2', 'headerNameLine3',
+          'taxId', 'branchType', 'branchNo', 'address', 'addressEn',
+          'phone', 'email', 'website', 'logoUrl', 'stampUrl', 'signatureUrl',
+          'signatureName', 'signaturePosition', 'qrCodeUrl', 'promptPayId',
+          'promptPayName', 'promptPayType', 'bankAccounts',
+          'showPaymentSlipNotice', 'paymentSlipNotice',
+          'defaultRemarks', 'defaultTerms', 'defaultPaymentTerms',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == companyId
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 300
+        && data.taxId is string && data.taxId.size() <= 50
+        && data.branchType in ['headquarters', 'branch']
+        && data.branchNo is string && data.branchNo.size() <= 20
+        && data.address is string && data.address.size() <= 1000
+        && data.phone is string && data.phone.size() <= 100
+        && data.email is string && data.email.size() <= 200
+        && data.signatureName is string && data.signatureName.size() <= 200
+        && data.signaturePosition is string && data.signaturePosition.size() <= 200
+        && data.bankAccounts is list
+        && data.bankAccounts.size() <= 20
+        && (data.bankAccounts.size() == 0 || data.bankAccounts[0] is map)
+        && isValidOptStr(data, 'profileName', 200)
+        && isValidOptBool(data, 'isDefault')
+        && isValidOptStr(data, 'nameEn', 300)
+        && isValidOptStr(data, 'headerNameLine1', 300)
+        && isValidOptStr(data, 'headerNameLine2', 300)
+        && isValidOptStr(data, 'headerNameLine3', 300)
+        && isValidOptStr(data, 'addressEn', 1000)
+        && isValidOptStr(data, 'website', 300)
+        && isValidOptStr(data, 'logoUrl', 450000)
+        && isValidOptStr(data, 'stampUrl', 450000)
+        && isValidOptStr(data, 'signatureUrl', 450000)
+        && isValidOptStr(data, 'qrCodeUrl', 450000)
+        && isValidOptStr(data, 'promptPayId', 100)
+        && isValidOptStr(data, 'promptPayName', 200)
+        && (!('promptPayType' in data) || data.promptPayType in ['phone', 'taxId', 'citizenId', 'eWallet'])
+        && isValidOptBool(data, 'showPaymentSlipNotice')
+        && isValidOptStr(data, 'paymentSlipNotice', 1000)
+        && isValidOptStr(data, 'defaultRemarks', 2000)
+        && isValidOptStr(data, 'defaultTerms', 3000)
+        && isValidOptStr(data, 'defaultPaymentTerms', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data, customerId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'taxId', 'branchType', 'branchNo',
+          'address', 'phone', 'email', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'nameEn', 'contactPerson', 'taxId',
+          'branchType', 'branchNo', 'address', 'addressEn', 'phone', 'email',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == customerId
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 300
+        && data.taxId is string && data.taxId.size() <= 50
+        && data.branchType in ['headquarters', 'branch']
+        && data.branchNo is string && data.branchNo.size() <= 20
+        && data.address is string && data.address.size() <= 1000
+        && data.phone is string && data.phone.size() <= 100
+        && data.email is string && data.email.size() <= 200
+        && isValidOptStr(data, 'nameEn', 300)
+        && isValidOptStr(data, 'contactPerson', 200)
+        && isValidOptStr(data, 'addressEn', 1000)
+        && isValidOptStr(data, 'notes', 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'code', 'name', 'unit', 'unitPrice',
+          'isTaxable', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'code', 'name', 'description', 'unit',
+          'unitPrice', 'isTaxable', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == productId
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.code is string && data.code.size() <= 100
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 300
+        && isValidOptStr(data, 'description', 2000)
+        && data.unit is string && data.unit.size() <= 50
+        && data.unitPrice is number && data.unitPrice >= 0
+        && data.isTaxable is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessDocument(data, documentId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'type', 'documentNumber', 'issueDate',
+          'company', 'customer', 'items', 'subtotal', 'discountTotal',
+          'afterDiscount', 'vatType', 'vatRate', 'vatAmount',
+          'withholdingTaxRate', 'withholdingTaxAmount', 'grandTotal',
+          'netPayment', 'thaiBahtText', 'status', 'templateStyle',
+          'language', 'showPromptPayQR', 'showSignature', 'showStamp',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'type', 'documentNumber', 'referenceNumber',
+          'issueDate', 'dueDate', 'paymentTerms', 'company', 'customer',
+          'items', 'notes', 'termsAndConditions', 'subtotal',
+          'overallDiscountType', 'overallDiscountValue', 'discountLabel',
+          'discountTotal', 'afterDiscount', 'vatType', 'vatRate', 'vatAmount',
+          'withholdingTaxRate', 'withholdingTaxAmount', 'grandTotal',
+          'netPayment', 'thaiBahtText', 'customThaiBahtText', 'status',
+          'templateStyle', 'language', 'showPromptPayQR', 'qrCodeSource',
+          'customQrCodeUrl', 'promptPayId', 'promptPayAccountName',
+          'promptPayAmountType', 'promptPayCustomAmount',
+          'selectedBankAccountId', 'showSignature', 'showStamp',
+          'preparedByName', 'approvedByName', 'receivedByName',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == documentId
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.type in ['quotation', 'billing', 'invoice', 'receipt']
+        && data.documentNumber is string && data.documentNumber.size() >= 1 && data.documentNumber.size() <= 100
+        && isValidOptStr(data, 'referenceNumber', 100)
+        && data.issueDate is string && data.issueDate.size() <= 30
+        && isValidOptStr(data, 'dueDate', 30)
+        && isValidOptStr(data, 'paymentTerms', 500)
+        && data.company is map
+        && data.customer is map
+        && data.items is list
+        && data.items.size() <= 200
+        && (data.items.size() == 0 || data.items[0] is map)
+        && isValidOptStr(data, 'notes', 4000)
+        && isValidOptStr(data, 'termsAndConditions', 5000)
+        && data.subtotal is number
+        && (!('overallDiscountType' in data) || data.overallDiscountType in ['amount', 'percent'])
+        && isValidOptNum(data, 'overallDiscountValue')
+        && isValidOptStr(data, 'discountLabel', 200)
+        && data.discountTotal is number
+        && data.afterDiscount is number
+        && data.vatType in ['excluded', 'included', 'none']
+        && data.vatRate is number
+        && data.vatAmount is number
+        && data.withholdingTaxRate is number
+        && data.withholdingTaxAmount is number
+        && data.grandTotal is number
+        && data.netPayment is number
+        && data.thaiBahtText is string && data.thaiBahtText.size() <= 500
+        && isValidOptStr(data, 'customThaiBahtText', 500)
+        && data.status in ['draft', 'pending', 'approved', 'paid', 'overdue', 'cancelled']
+        && data.templateStyle in ['modern', 'quotation', 'corporate', 'classic', 'minimal']
+        && data.language in ['th', 'en', 'bilingual']
+        && data.showPromptPayQR is bool
+        && (!('qrCodeSource' in data) || data.qrCodeSource in ['auto', 'upload'])
+        && isValidOptStr(data, 'customQrCodeUrl', 450000)
+        && isValidOptStr(data, 'promptPayId', 100)
+        && isValidOptStr(data, 'promptPayAccountName', 200)
+        && (!('promptPayAmountType' in data) || data.promptPayAmountType in ['full', 'open', 'custom'])
+        && isValidOptNum(data, 'promptPayCustomAmount')
+        && isValidOptStr(data, 'selectedBankAccountId', 128)
+        && data.showSignature is bool
+        && data.showStamp is bool
+        && isValidOptStr(data, 'preparedByName', 200)
+        && isValidOptStr(data, 'approvedByName', 200)
+        && isValidOptStr(data, 'receivedByName', 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // User Workspace & Private Business Collections
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activeCompanyId', 'updatedAt']);
+      allow delete: if false;
+
+      match /companies/{companyId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(companyId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(companyId)
+          && isValidCompanyProfile(incoming(), companyId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(companyId)
+          && isValidCompanyProfile(incoming(), companyId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'profileName', 'isDefault', 'name', 'nameEn',
+            'headerNameLine1', 'headerNameLine2', 'headerNameLine3',
+            'taxId', 'branchType', 'branchNo', 'address', 'addressEn',
+            'phone', 'email', 'website', 'logoUrl', 'stampUrl', 'signatureUrl',
+            'signatureName', 'signaturePosition', 'qrCodeUrl', 'promptPayId',
+            'promptPayName', 'promptPayType', 'bankAccounts',
+            'showPaymentSlipNotice', 'paymentSlipNotice',
+            'defaultRemarks', 'defaultTerms', 'defaultPaymentTerms', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(companyId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(customerId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(customerId)
+          && isValidCustomer(incoming(), customerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(customerId)
+          && isValidCustomer(incoming(), customerId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'nameEn', 'contactPerson', 'taxId', 'branchType', 'branchNo',
+            'address', 'addressEn', 'phone', 'email', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(customerId);
+      }
+
+      match /products/{productId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(productId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(productId)
+          && isValidProduct(incoming(), productId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(productId)
+          && isValidProduct(incoming(), productId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'code', 'name', 'description', 'unit', 'unitPrice', 'isTaxable', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(productId);
+      }
+
+      match /documents/{documentId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(documentId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(documentId)
+          && isValidBusinessDocument(incoming(), documentId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(documentId)
+          && isValidBusinessDocument(incoming(), documentId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Quick Status Change
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            ||
+            // Action: Sync Company Snapshot across Documents
+            incoming().diff(existing()).affectedKeys().hasOnly(['company', 'updatedAt'])
+            ||
+            // Action: Full Document Edit
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'documentNumber', 'referenceNumber', 'issueDate', 'dueDate',
+              'paymentTerms', 'company', 'customer', 'items', 'notes',
+              'termsAndConditions', 'subtotal', 'overallDiscountType',
+              'overallDiscountValue', 'discountLabel', 'discountTotal',
+              'afterDiscount', 'vatType', 'vatRate', 'vatAmount',
+              'withholdingTaxRate', 'withholdingTaxAmount', 'grandTotal',
+              'netPayment', 'thaiBahtText', 'customThaiBahtText', 'status',
+              'templateStyle', 'language', 'showPromptPayQR', 'qrCodeSource',
+              'customQrCodeUrl', 'promptPayId', 'promptPayAccountName',
+              'promptPayAmountType', 'promptPayCustomAmount',
+              'selectedBankAccountId', 'showSignature', 'showStamp',
+              'preparedByName', 'approvedByName', 'receivedByName', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(documentId);
+      }
+    }
+  }
+}

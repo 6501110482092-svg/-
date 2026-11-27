@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "User Workspace",
+      "description": "Root workspace settings for an authenticated user, storing the active branch/company ID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeCompanyId": {
+          "type": "string",
+          "description": "Currently selected company/branch ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was last updated."
+        }
+      },
+      "required": ["ownerId", "activeCompanyId", "createdAt", "updatedAt"]
+    },
+    "CompanyProfile": {
+      "title": "Company Profile",
+      "description": "Company or branch profile with tax info, bank accounts, signature, stamp, and PromptPay config.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "profileName": { "type": "string", "maxLength": 200 },
+        "isDefault": { "type": "boolean" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "nameEn": { "type": "string", "maxLength": 300 },
+        "headerNameLine1": { "type": "string", "maxLength": 300 },
+        "headerNameLine2": { "type": "string", "maxLength": 300 },
+        "headerNameLine3": { "type": "string", "maxLength": 300 },
+        "taxId": { "type": "string", "maxLength": 50 },
+        "branchType": { "type": "string", "enum": ["headquarters", "branch"] },
+        "branchNo": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 1000 },
+        "addressEn": { "type": "string", "maxLength": 1000 },
+        "phone": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "website": { "type": "string", "maxLength": 300 },
+        "logoUrl": { "type": "string", "maxLength": 450000 },
+        "stampUrl": { "type": "string", "maxLength": 450000 },
+        "signatureUrl": { "type": "string", "maxLength": 450000 },
+        "signatureName": { "type": "string", "maxLength": 200 },
+        "signaturePosition": { "type": "string", "maxLength": 200 },
+        "qrCodeUrl": { "type": "string", "maxLength": 450000 },
+        "promptPayId": { "type": "string", "maxLength": 100 },
+        "promptPayName": { "type": "string", "maxLength": 200 },
+        "promptPayType": { "type": "string", "enum": ["phone", "taxId", "citizenId", "eWallet"] },
+        "bankAccounts": { "type": "array", "description": "Up to 20 bank accounts." },
+        "showPaymentSlipNotice": { "type": "boolean" },
+        "paymentSlipNotice": { "type": "string", "maxLength": 1000 },
+        "defaultRemarks": { "type": "string", "maxLength": 2000 },
+        "defaultTerms": { "type": "string", "maxLength": 3000 },
+        "defaultPaymentTerms": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "taxId", "branchType", "branchNo", "address", "phone", "email", "signatureName", "signaturePosition", "bankAccounts", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Saved customer/client record for document generation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "nameEn": { "type": "string", "maxLength": 300 },
+        "contactPerson": { "type": "string", "maxLength": 200 },
+        "taxId": { "type": "string", "maxLength": 50 },
+        "branchType": { "type": "string", "enum": ["headquarters", "branch"] },
+        "branchNo": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 1000 },
+        "addressEn": { "type": "string", "maxLength": 1000 },
+        "phone": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "taxId", "branchType", "branchNo", "address", "phone", "email", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product Catalog Item",
+      "description": "Saved product or service item for line-item autocomplete.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "unit": { "type": "string", "maxLength": 50 },
+        "unitPrice": { "type": "number" },
+        "isTaxable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "code", "name", "unit", "unitPrice", "isTaxable", "createdAt", "updatedAt"]
+    },
+    "BusinessDocument": {
+      "title": "Business Document",
+      "description": "Thai business document (quotation, billing note, invoice, or receipt/tax invoice).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["quotation", "billing", "invoice", "receipt"] },
+        "documentNumber": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "referenceNumber": { "type": "string", "maxLength": 100 },
+        "issueDate": { "type": "string", "maxLength": 30 },
+        "dueDate": { "type": "string", "maxLength": 30 },
+        "paymentTerms": { "type": "string", "maxLength": 500 },
+        "company": { "type": "object" },
+        "customer": { "type": "object" },
+        "items": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "termsAndConditions": { "type": "string", "maxLength": 5000 },
+        "subtotal": { "type": "number" },
+        "overallDiscountType": { "type": "string", "enum": ["amount", "percent"] },
+        "overallDiscountValue": { "type": "number" },
+        "discountLabel": { "type": "string", "maxLength": 200 },
+        "discountTotal": { "type": "number" },
+        "afterDiscount": { "type": "number" },
+        "vatType": { "type": "string", "enum": ["excluded", "included", "none"] },
+        "vatRate": { "type": "number" },
+        "vatAmount": { "type": "number" },
+        "withholdingTaxRate": { "type": "number" },
+        "withholdingTaxAmount": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "netPayment": { "type": "number" },
+        "thaiBahtText": { "type": "string", "maxLength": 500 },
+        "customThaiBahtText": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["draft", "pending", "approved", "paid", "overdue", "cancelled"] },
+        "templateStyle": { "type": "string", "enum": ["modern", "quotation", "corporate", "classic", "minimal"] },
+        "language": { "type": "string", "enum": ["th", "en", "bilingual"] },
+        "showPromptPayQR": { "type": "boolean" },
+        "qrCodeSource": { "type": "string", "enum": ["auto", "upload"] },
+        "customQrCodeUrl": { "type": "string", "maxLength": 450000 },
+        "promptPayId": { "type": "string", "maxLength": 100 },
+        "promptPayAccountName": { "type": "string", "maxLength": 200 },
+        "promptPayAmountType": { "type": "string", "enum": ["full", "open", "custom"] },
+        "promptPayCustomAmount": { "type": "number" },
+        "selectedBankAccountId": { "type": "string", "maxLength": 128 },
+        "showSignature": { "type": "boolean" },
+        "showStamp": { "type": "boolean" },
+        "preparedByName": { "type": "string", "maxLength": 200 },
+        "approvedByName": { "type": "string", "maxLength": 200 },
+        "receivedByName": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "type", "documentNumber", "issueDate", "company", "customer", "items",
+        "subtotal", "discountTotal", "afterDiscount", "vatType", "vatRate", "vatAmount",
+        "withholdingTaxRate", "withholdingTaxAmount", "grandTotal", "netPayment", "thaiBahtText",
+        "status", "templateStyle", "language", "showPromptPayQR", "showSignature", "showStamp",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "User workspace metadata and active company/branch selection."
+    },
+    "/users/{userId}/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/CompanyProfile" },
+      "description": "Company/branch profiles owned by the user."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer directory entries owned by the user."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Product and service catalog items owned by the user."
+    },
+    "/users/{userId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/BusinessDocument" },
+      "description": "Quotations, billing notes, invoices, and receipts owned by the user."
+    }
+  }
+}
